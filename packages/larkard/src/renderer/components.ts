@@ -2333,7 +2333,8 @@ registerComponent('link', (el, ctx) => {
 });
 
 // text_tag：彩色标签。色板走 --udtoken-tag-*（半透明底 + 实心字色）。
-// 缺省 / 未知色（含非法的 grey）回退 blue，对齐飞书引擎对 text_tag 的默认与容错。
+// 缺省 / 未知色（含非法的 grey）在网页 / 桌面端回退 blue（对齐 Electron）；
+// 移动端对未知色不套标签皮肤、渲染成无底色，linter 的 markdown-tag-color 负责告警。
 registerComponent('text_tag', (el, ctx) => {
   const p = el.property || {};
   const rawColor = (p.color || p.tagStyle || 'blue') as string;

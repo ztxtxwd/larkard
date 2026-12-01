@@ -93,8 +93,9 @@ export const NAMED_TEXT_COLOR: Record<NamedColor, string> = (() => {
  * 合法色名与飞书 text_tag 枚举对齐（13 个）：
  *   neutral / blue / turquoise / lime / orange / violet / indigo /
  *   wathet / green / yellow / red / purple / carmine
- * 注意：`grey` **不是** text_tag 合法色（灰标签应写 `neutral`）。飞书收到
- * `color='grey'` 等未知色时回退为 blue；本表不收录 grey，未知色走 blue 兜底。
+ * 注意：`grey` **不是** text_tag 合法色（灰标签应写 `neutral`）。客户端对未知色
+ * 的容错不一致：网页 / Electron 回退为 blue（本表照此兜底），移动端则回退成
+ * **无标签皮肤**（纯文字、无底色）。linter 的 markdown-tag-color 规则会拦下。
  */
 export const TAG_COLOR: Record<string, { bg: string; text: string }> = {
   blue:      { bg: 'rgba(20, 86, 240, 0.2)',  text: '#1456f0' },

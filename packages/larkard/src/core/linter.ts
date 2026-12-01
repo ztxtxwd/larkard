@@ -17,6 +17,10 @@ import {
   type Range,
 } from './parser.js';
 import { findBoldSpaceIssues } from './markdown-bold-space.js';
+import {
+  findTextTagColorIssues,
+  TEXT_TAG_COLORS,
+} from './markdown-tag-color.js';
 
 export type LintSeverity = 'warning' | 'information' | 'hint';
 
@@ -222,44 +226,73 @@ function tableMarkdownCells(node: JsonObjectNode): JsonStringNode[] {
   return cells;
 }
 
-function reportBoldSpace(nodes: JsonNode[], ctx: Ctx): void {
-  for (const node of nodes) {
-    if (node.type !== 'string') continue;
-    const issues = findBoldSpaceIssues(node.value);
-    if (issues.length === 0) continue;
-    const samples = issues.slice(0, 3).map((issue) => `「${issue.sample}」`).join('、');
-    const more = issues.length > 3 ? ` 等 ${issues.length} 处` : '';
-    ctx.diagnostics.push({
-      rule: 'markdown-bold-space',
-      message:
-        `加粗星号内侧紧贴空格${more}：${samples}。` +
-        'Markdown 要求 ** 与文字之间不能有空格，否则不会加粗、** 会按字面显示；' +
-        '文字内部的空格无影响，去掉星号内侧的空格即可（如 **标题**）',
-      severity: 'warning',
-      range: node.range,
-    });
-  }
-}
-
 /**
- * Markdown 加粗星号贴空格的检测。
- * 覆盖 markdown 组件 content、lark_md / markdown 文本对象，以及 table 的
- * lark_md / markdown 列单元格。
+ * 遍历卡片里所有按 Markdown 渲染的字符串：markdown 组件 content、
+ * lark_md / markdown 文本对象，以及 table 的 lark_md / markdown 列单元格。
  */
-function lintMarkdownBoldSpace(node: JsonNode, ctx: Ctx): void {
+function forEachMarkdownContent(
+  node: JsonNode,
+  visit: (content: JsonStringNode) => void,
+): void {
   if (node.type === 'array') {
-    for (const item of node.items) lintMarkdownBoldSpace(item, ctx);
+    for (const item of node.items) forEachMarkdownContent(item, visit);
     return;
   }
   if (node.type !== 'object') return;
 
-  const targets: JsonNode[] = [];
   const content = markdownContentNode(node);
-  if (content) targets.push(content);
-  targets.push(...tableMarkdownCells(node));
-  reportBoldSpace(targets, ctx);
+  if (content) visit(content);
+  for (const cell of tableMarkdownCells(node)) visit(cell);
 
-  for (const p of node.properties) lintMarkdownBoldSpace(p.value, ctx);
+  for (const p of node.properties) forEachMarkdownContent(p.value, visit);
+}
+
+function reportBoldSpace(node: JsonStringNode, ctx: Ctx): void {
+  const issues = findBoldSpaceIssues(node.value);
+  if (issues.length === 0) return;
+  const samples = issues.slice(0, 3).map((issue) => `「${issue.sample}」`).join('、');
+  const more = issues.length > 3 ? ` 等 ${issues.length} 处` : '';
+  ctx.diagnostics.push({
+    rule: 'markdown-bold-space',
+    message:
+      `加粗星号内侧紧贴空格${more}：${samples}。` +
+      'Markdown 要求 ** 与文字之间不能有空格，否则不会加粗、** 会按字面显示；' +
+      '文字内部的空格无影响，去掉星号内侧的空格即可（如 **标题**）',
+    severity: 'warning',
+    range: node.range,
+  });
+}
+
+/** 加粗星号贴空格的检测（覆盖 forEachMarkdownContent 的全部载体） */
+function lintMarkdownBoldSpace(root: JsonNode, ctx: Ctx): void {
+  forEachMarkdownContent(root, (content) => reportBoldSpace(content, ctx));
+}
+
+function reportTextTagColor(node: JsonStringNode, ctx: Ctx): void {
+  const issues = findTextTagColorIssues(node.value);
+  if (issues.length === 0) return;
+  const details = issues
+    .slice(0, 3)
+    .map((issue) => {
+      const fix = issue.suggestion ? `，应改用 ${issue.suggestion}` : '';
+      return `「${issue.sample}」中的 ${issue.value}${fix}`;
+    })
+    .join('；');
+  const more = issues.length > 3 ? ` 等 ${issues.length} 处` : '';
+  ctx.diagnostics.push({
+    rule: 'markdown-tag-color',
+    message:
+      `<text_tag> 颜色不在合法枚举内${more}：${details}。` +
+      `文本标签只支持 ${TEXT_TAG_COLORS.length} 个色族（${TEXT_TAG_COLORS.join(' / ')}）；` +
+      '网页/桌面端会把未知色回退成蓝色，移动端则渲染成无底色的纯文字',
+    severity: 'warning',
+    range: node.range,
+  });
+}
+
+/** Markdown 内联 text_tag 颜色枚举的检测（覆盖 forEachMarkdownContent 的全部载体） */
+function lintMarkdownTagColor(root: JsonNode, ctx: Ctx): void {
+  forEachMarkdownContent(root, (content) => reportTextTagColor(content, ctx));
 }
 
 function lintMissingSchema(root: JsonObjectNode, ctx: Ctx): void {
@@ -334,6 +367,7 @@ export function lintAst(ast: JsonObjectNode | undefined, options: LintOptions = 
   lintInputMaxLength(cardAst, ctx);
   lintColumnWidth(cardAst, ctx);
   lintMarkdownBoldSpace(cardAst, ctx);
+  lintMarkdownTagColor(cardAst, ctx);
   return ctx.diagnostics;
 }
 
