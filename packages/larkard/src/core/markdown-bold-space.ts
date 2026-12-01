@@ -12,6 +12,8 @@
  * 星号外侧的空格是合法的（`**标题** 正文`），不报。
  */
 
+import { isEscaped, maskCodeSpans } from './markdown-scan.js';
+
 export interface BoldSpaceIssue {
   /** 出问题的星号串在原文中的下标 */
   index: number;
@@ -23,20 +25,6 @@ const SAMPLE_RADIUS = 12;
 
 function isWhitespace(ch: string | undefined): boolean {
   return ch === undefined || /\s/.test(ch);
-}
-
-/** 星号串是否被反斜杠转义（前面连续反斜杠为奇数个） */
-function isEscaped(text: string, index: number): boolean {
-  let count = 0;
-  for (let i = index - 1; i >= 0 && text[i] === '\\'; i -= 1) count += 1;
-  return count % 2 === 1;
-}
-
-/** 用等长空白遮掉行内代码与代码块，避免把代码示例里的星号当成加粗 */
-function maskCodeSpans(text: string): string {
-  return text
-    .replace(/```[\s\S]*?```/g, (m) => ' '.repeat(m.length))
-    .replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length));
 }
 
 export function findBoldSpaceIssues(text: string): BoldSpaceIssue[] {

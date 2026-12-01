@@ -192,3 +192,126 @@ test('column weight 越界（非 1–5 整数）时告警', () => {
   );
   assert.equal(ds.filter((d) => d.rule === 'column-weight-range').length, 2);
 });
+
+// ---- markdown-tag-color ----
+
+function lintMarkdownContent(content: string) {
+  return lint(
+    JSON.stringify({
+      schema: '2.0',
+      body: { elements: [{ tag: 'markdown', content }] },
+    }),
+  );
+}
+
+test('markdown text_tag 颜色不在枚举内告警（grey → neutral）', () => {
+  const ds = lintMarkdownContent(
+    "<text_tag color='grey'>风险·无</text_tag> 正文",
+  );
+  const d = ds.find((x) => x.rule === 'markdown-tag-color');
+  assert.ok(d, JSON.stringify(ds));
+  assert.equal(d.severity, 'warning');
+  assert.match(d.message, /grey/);
+  assert.match(d.message, /neutral/);
+  // 移动端的真实行为：未知色不套标签皮肤，而不是回退蓝色
+  assert.match(d.message, /移动端/);
+  assert.match(d.message, /无底色/);
+});
+
+test('markdown text_tag 合法颜色不告警', () => {
+  const colors = [
+    'neutral', 'blue', 'turquoise', 'lime', 'orange', 'violet', 'indigo',
+    'wathet', 'green', 'yellow', 'red', 'purple', 'carmine',
+  ];
+  const content = colors
+    .map((color) => `<text_tag color='${color}'>x</text_tag>`)
+    .join(' ');
+  const ds = lintMarkdownContent(content);
+  assert.ok(!ds.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(ds));
+});
+
+test('markdown text_tag 省略颜色不告警', () => {
+  const ds = lintMarkdownContent('<text_tag>风险·无</text_tag>');
+  assert.ok(!ds.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(ds));
+});
+
+test('markdown text_tag 双引号与无引号写法同样校验', () => {
+  const dq = lintMarkdownContent('<text_tag color="grey">x</text_tag>');
+  assert.ok(dq.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(dq));
+  const bare = lintMarkdownContent('<text_tag color=grey>x</text_tag>');
+  assert.ok(bare.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(bare));
+});
+
+test('markdown text_tag 大小写写错时给出小写建议', () => {
+  const ds = lintMarkdownContent("<text_tag color='Blue'>x</text_tag>");
+  const d = ds.find((x) => x.rule === 'markdown-tag-color');
+  assert.ok(d, JSON.stringify(ds));
+  assert.match(d.message, /应改用 blue/);
+});
+
+test('代码块/行内代码里的 text_tag 不告警', () => {
+  const inline = lintMarkdownContent(
+    "示例：`<text_tag color='grey'>x</text_tag>`",
+  );
+  assert.ok(!inline.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(inline));
+  const fence = lintMarkdownContent(
+    "```\n<text_tag color='grey'>x</text_tag>\n```",
+  );
+  assert.ok(!fence.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(fence));
+});
+
+test('反斜杠转义的字面 text_tag 不告警', () => {
+  const ds = lintMarkdownContent("\\<text_tag color='grey'>x</text_tag>");
+  assert.ok(!ds.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(ds));
+});
+
+test('font 颜色允许自定义 key，不在本规则范围', () => {
+  const ds = lintMarkdownContent("<font color='grey'>灰字合法</font>");
+  assert.ok(!ds.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(ds));
+});
+
+test('lark_md 文本对象里的 text_tag 同样告警', () => {
+  const ds = lint(
+    JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          {
+            tag: 'div',
+            text: { tag: 'lark_md', content: "<text_tag color='grey'>x</text_tag>" },
+          },
+        ],
+      },
+    }),
+  );
+  assert.ok(ds.some((x) => x.rule === 'markdown-tag-color'), JSON.stringify(ds));
+});
+
+test('table 的 lark_md 列单元格校验，text 列不校验', () => {
+  const ds = lint(
+    JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          {
+            tag: 'table',
+            columns: [
+              { name: 'owner', data_type: 'lark_md' },
+              { name: 'count', data_type: 'text' },
+            ],
+            rows: [
+              {
+                owner: "<text_tag color='grey'>张三</text_tag>",
+                count: "<text_tag color='grey'>3</text_tag>",
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  const hits = ds.filter((x) => x.rule === 'markdown-tag-color');
+  assert.equal(hits.length, 1, JSON.stringify(ds));
+  assert.match(hits[0]!.message, /张三/);
+  assert.ok(!hits[0]!.message.includes('>3<'));
+});
