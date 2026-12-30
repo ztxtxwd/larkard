@@ -27,6 +27,7 @@
       "larkard/program/runtime": ["./src/program/runtime/index.ts"],
       "larkard/program/preview": ["./src/program/preview/index.ts"],
       "larkard/program/preview/browser": ["./src/program/preview/browser.ts"],
+      "larkard/openui": ["./src/openui/index.ts"],
       "larkard/language-server": ["./src/language-server/index.ts"]
     }
   },

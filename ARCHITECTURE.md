@@ -35,6 +35,7 @@ larkard                     ← core：parse / validate / lint / check / compile
 ├── larkard/state           ← 卡片内嵌 state
 ├── larkard/program         ← 卡片程序协议（解释器 / 模拟器）
 │   └── /runtime            ← 程序宿主（发卡 / 回调 / 实例存储）
+├── larkard/openui          ← OpenUI Lang → 飞书卡片通道适配器
 ├── larkard/language-server ← LSP 核心（server 为 bin）
 └── larkard/cli             ← CLI run()
 ```
@@ -55,6 +56,7 @@ larkard                     ← core：parse / validate / lint / check / compile
 | `src/palette` | 图片取色、色板合成、官方色物化 / 枚举回写 | 纯函数；DOM 解码只在 `palette/browser.ts`；官方色从 content 取 |
 | `src/program` | 卡片程序协议：表达式、模板、动作、模拟器 | 纯计算，不依赖 renderer / state；`escapeMarkdown` 等真源从 schema 取 |
 | `src/program/runtime` | 程序宿主：发卡、回调、状态封印、实例存储 | Node；依赖 program + state，不依赖飞书 SDK / 长连接 |
+| `src/openui` | OpenUI Lang 的飞书通道适配：组件库、提示词、回调解码 | 依赖 `@openuidev/channels` / `@openuidev/lang-core`；输出 Card 2.0 并通过 `checkCard`；与 program 协议并列、不混用回调 |
 | `src/cli.ts` / `src/language-server` | 工具入口 | 只消费 core 公共 API |
 
 ## 设计约束
@@ -82,6 +84,7 @@ larkard                     ← core：parse / validate / lint / check / compile
 | 图片取色 / 换色 / 官方色映射 | `src/palette` |
 | 卡片程序协议：表达式 / 模板 / 动作 / 模拟器 | `src/program` |
 | 程序宿主：发卡 / 回调 / 实例存储 | `src/program/runtime` |
+| OpenUI 组件映射 / 提示词 / 回调解码 | `src/openui` |
 | 浏览器交互 | `src/renderer/browser.ts` / `dom.ts` |
 | 编辑器能力 | `src/language-server` |
 | 终端能力 | `src/cli.ts` |

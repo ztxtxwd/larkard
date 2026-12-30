@@ -126,6 +126,11 @@
       "import": "./dist/program/preview/browser.js",
       "require": "./dist/program/preview/browser.cjs"
     },
+    "./openui": {
+      "types": "./dist/openui/index.d.ts",
+      "import": "./dist/openui/index.js",
+      "require": "./dist/openui/index.cjs"
+    },
     "./language-server": {
       "types": "./dist/language-server/index.d.ts",
       "import": "./dist/language-server/index.js",
@@ -157,9 +162,12 @@
     "build": "node scripts/gen-base-styles.mjs && tsup && tsc -p tsconfig.build.json && chmod +x dist/cli-bin.js dist/language-server/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "test": "tsx --tsconfig tsconfig.test.json --test test/*.test.ts test/*.test.tsx && node --test test/*.test.mjs",
-    "example": "tsx --tsconfig tsconfig.test.json examples/approval-card.tsx"
+    "example": "tsx --tsconfig tsconfig.test.json examples/approval-card.tsx",
+    "example:openui": "tsx --tsconfig tsconfig.test.json examples/openui-counter.ts"
   },
   "dependencies": {
+    "@openuidev/channels": "^0.3.0",
+    "@openuidev/lang-core": "^1.4.3",
     "zod": "^4.0.0"
   },
   "devDependencies": {

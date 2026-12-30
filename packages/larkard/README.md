@@ -34,6 +34,7 @@ npm i larkard
 | `larkard/program/runtime` | 卡片程序宿主：发卡、回调、状态封印与实例存储 | Node |
 | `larkard/program/preview` | 卡片程序多用户预览：共享一张卡、创建 / 切换虚拟用户 | Universal |
 | `larkard/program/preview/browser` | 浏览器预览宿主：DOM 点击回传、toast、虚拟用户工具条 | Browser |
+| `larkard/openui` | OpenUI Lang 的飞书通道：组件库、提示词、回调解码 | Universal |
 | `larkard/language-server` | LSP 核心（stdio 服务器为 `larkard-language-server` bin） | Node / WebWorker |
 | `larkard/cli` | CLI 的 `run(argv)` | Node |
 
@@ -225,6 +226,51 @@ mountPreviewUserBar(document.querySelector('#toolbar')!, mounted.preview);
   toast 用 `larkard/renderer/browser` 的 `createToastHost` 显示。
 - `mountProgramPreview({ decorate })` 可在每次重绘后做图表水合、彩色图标替换等后处理。
 - 程序卡渲染结果（公开 DSL）会先经过 `dslToRaw` 再交给渲染器，和画布 / 导出同一条路径。
+
+## OpenUI Lang
+
+`larkard/openui` 把 OpenUI 的生成式 UI 接到飞书：模型输出 OpenUI Lang，经 OpenUI engine
+编译成飞书卡片 JSON 2.0，并处理按钮、选择器、输入框和表单回调。它和 `larkard/program`
+是并列的两套模式：
+
+| | `larkard/program` | `larkard/openui` |
+| --- | --- | --- |
+| 输入 | 卡片程序 JSON（`$state` / `$actions` / 模板） | OpenUI Lang（由模型生成） |
+| 外部调用 | 纯本地状态操作，不访问网络 | 支持 `Query` / `Mutation` 调用宿主工具 |
+| 状态 | 可封印进卡片 | 宿主按 `message_id` 保存 `source + state` |
+| 回调协议 | `__a` / `__p` / `__r` | `action.value.openui_action` |
+
+```ts
+import { createEngine } from '@openuidev/channels';
+import { checkCard } from 'larkard';
+import { buildSystemPrompt, decodeInteraction, larkChannel } from 'larkard/openui';
+
+const engine = createEngine(larkChannel, { toolProvider });
+
+// 1. 把 buildSystemPrompt(tools) 放进系统提示词，拿到模型生成的 OpenUI Lang
+const { output, state } = await engine.renderState(source);
+
+// 2. 发送前用 larkard 校验 / 净化
+const checked = checkCard(output);
+if (checked.errors.length > 0) throw new Error(JSON.stringify(checked.errors));
+await sendCard(checked.card!);
+
+// 3. 卡片回调：解码 → 应用交互 → 更新原卡片
+const interaction = decodeInteraction(callbackEvent);
+if (interaction) {
+  const next = await engine.applyInteraction(source, state, interaction);
+  const nextChecked = checkCard(next.output);
+  await updateCard(messageId, nextChecked.card!);
+  // 保存 next.state
+}
+```
+
+- 导出：`larkChannel`、`library`、`buildSystemPrompt`、`systemPrompt`、`decodeInteraction`。
+- 组件：`Header` / `Text` / `Markdown` / `Divider` / `Columns` / `Column` / `Actions` / `Button` /
+  `LinkButton` / `Select` / `MultiSelect` / `TextInput` / `TextArea` / `Form` / `Root`；
+  暂不支持图片、图表、嵌套表单和流式更新。
+- 卡片状态是共享的（按消息一份），不是每个点击者一份；需要隔离时由宿主分消息或分状态存储。
+- 本入口依赖 `@openuidev/channels` 与 `@openuidev/lang-core`；不依赖飞书 SDK，发送 / 更新 / 验签由宿主负责。
 
 ## CLI
 

@@ -26,6 +26,7 @@ export default defineConfig({
     'program/runtime/index': 'src/program/runtime/index.ts',
     'program/preview/index': 'src/program/preview/index.ts',
     'program/preview/browser': 'src/program/preview/browser.ts',
+    'openui/index': 'src/openui/index.ts',
     'language-server/index': 'src/language-server/index.ts',
     'language-server/server': 'src/language-server/server.ts',
     cli: 'src/cli.ts',
@@ -41,8 +42,8 @@ export default defineConfig({
   treeshake: true,
   splitting: true,
   target: 'es2020',
-  // zod 是唯一运行时依赖；其余内部模块打进产物。
-  external: ['zod'],
+  // 外部化运行时依赖；其余内部模块打进产物。
+  external: ['zod', '@openuidev/channels', '@openuidev/lang-core'],
   async onSuccess() {
     await mkdir('dist/renderer', { recursive: true });
     await copyFile('src/renderer/styles.css', 'dist/renderer/styles.css');
