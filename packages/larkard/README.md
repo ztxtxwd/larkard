@@ -266,9 +266,11 @@ if (interaction) {
 ```
 
 - 导出：`larkChannel`、`library`、`buildSystemPrompt`、`systemPrompt`、`decodeInteraction`。
-- 组件：`Header` / `Text` / `Markdown` / `Divider` / `Columns` / `Column` / `Actions` / `Button` /
-  `LinkButton` / `Select` / `MultiSelect` / `TextInput` / `TextArea` / `Form` / `Root`；
-  暂不支持图片、图表、嵌套表单和流式更新。
+- 组件：`Header` / `Text` / `Markdown` / `Divider` / `Chart` / `Columns` / `Column` / `Actions` /
+  `Button` / `LinkButton` / `Select` / `MultiSelect` / `TextInput` / `TextArea` / `Form` / `Root`；
+  暂不支持图片、嵌套表单和流式更新。
+- `Chart` 输出飞书原生 `chart` 组件，`chart_spec` 为 VChart 规格（`bar` / `line` / `pie` / `area`），
+  支持 `title`、`series`、`xLabel`、`yLabel`。
 - 卡片状态是共享的（按消息一份），不是每个点击者一份；需要隔离时由宿主分消息或分状态存储。
 - 本入口依赖 `@openuidev/channels` 与 `@openuidev/lang-core`；不依赖飞书 SDK，发送 / 更新 / 验签由宿主负责。
 

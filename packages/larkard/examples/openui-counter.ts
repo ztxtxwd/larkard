@@ -4,9 +4,10 @@ import { checkCard } from '../src/index.js';
 import { buildSystemPrompt, decodeInteraction, larkChannel } from '../src/openui/index.js';
 
 const engine = createEngine(larkChannel);
-const source = `root = Root([Header("Counter"), label, inc])
+const source = `root = Root([Header("Counter"), label, chart, inc])
 $count = 0
 label = Text("Count: " + $count)
+chart = Chart("bar", ["Count"], [$count])
 inc = Button("Increment", Action([@Set($count, $count + 1)]), "primary")`;
 
 assert.ok(buildSystemPrompt().includes('Root'));

@@ -37,6 +37,73 @@ const Markdown = def(
   ({ props }) => [{ tag: 'markdown', content: text(props.text) }],
 );
 const Divider = def('Divider', z.object({}), 'A horizontal divider.', () => [{ tag: 'hr' }]);
+const chartTypes = new Set(['bar', 'line', 'pie', 'area']);
+const Chart = def(
+  'Chart',
+  z.object({
+    type: z.string(),
+    labels: z.array(z.string()),
+    values: z.array(z.number()),
+    title: z.string().optional(),
+    series: z.string().optional(),
+    xLabel: z.string().optional(),
+    yLabel: z.string().optional(),
+  }),
+  'A chart rendered natively by Feishu/Lark with VChart. type is "bar", "line", "pie", or "area". labels and values are parallel arrays. Optional: title, series (legend name for cartesian charts), xLabel and yLabel (axis titles). e.g. Chart("bar", ["Todo","Doing","Done"], [5,3,8], "Issues by state").',
+  ({ props }) => {
+    const requested = text(props.type).toLowerCase();
+    const type = chartTypes.has(requested) ? requested : 'bar';
+    const rawLabels = Array.isArray(props.labels) ? props.labels : [];
+    const rawValues = Array.isArray(props.values) ? props.values : [];
+    const rows: Array<Record<string, unknown>> = [];
+    const count = Math.min(rawLabels.length, rawValues.length);
+    for (let i = 0; i < count; i++) {
+      const value = Number(rawValues[i]);
+      if (!Number.isFinite(value)) continue;
+      if (type === 'pie' && value <= 0) continue;
+      rows.push({ label: text(rawLabels[i]), value });
+    }
+    if (!rows.length) return [];
+
+    const title = props.title != null ? text(props.title) : '';
+    const series = props.series != null ? text(props.series) : '';
+    const xLabel = props.xLabel != null ? text(props.xLabel) : '';
+    const yLabel = props.yLabel != null ? text(props.yLabel) : '';
+
+    const spec: Record<string, unknown> = {
+      type,
+      data: [{ id: 'data', values: rows }],
+    };
+    if (type === 'pie') {
+      spec.categoryField = 'label';
+      spec.valueField = 'value';
+    } else {
+      spec.xField = 'label';
+      spec.yField = 'value';
+      if (series) {
+        for (const row of rows) row.series = series;
+        spec.seriesField = 'series';
+        spec.legends = { visible: true, orient: 'bottom' };
+      }
+      if (xLabel || yLabel) {
+        spec.axes = [
+          {
+            orient: 'bottom',
+            type: 'band',
+            ...(xLabel ? { title: { visible: true, text: xLabel } } : {}),
+          },
+          {
+            orient: 'left',
+            type: 'linear',
+            ...(yLabel ? { title: { visible: true, text: yLabel } } : {}),
+          },
+        ];
+      }
+    }
+    if (title) spec.title = { visible: true, text: title };
+    return [{ tag: 'chart', chart_spec: spec }];
+  },
+);
 const Button = def(
   'Button',
   z.object({
@@ -181,6 +248,7 @@ const Column = data(
         Text.ref,
         Markdown.ref,
         Divider.ref,
+        Chart.ref,
         Button.ref,
         LinkButton.ref,
         Actions.ref,
@@ -255,6 +323,7 @@ const Root = def(
         Text.ref,
         Markdown.ref,
         Divider.ref,
+        Chart.ref,
         Columns.ref,
         Button.ref,
         LinkButton.ref,
@@ -277,6 +346,7 @@ export const library = createLibrary({
     Text,
     Markdown,
     Divider,
+    Chart,
     Column,
     Columns,
     Button,
@@ -339,7 +409,7 @@ export function buildSystemPrompt(tools?: ToolSpec[], extraRules: string[] = [])
       'Define root = Root([...]). Use one Header directly in Root, never in columns or forms.',
       'Cards use shared per-message state. Inputs bind to $variables; forms submit all their fields before running their action.',
       'Query and Mutation must be top-level statements. Use exact fields from tool output signatures.',
-      'Use only the supplied components. Images, charts, nested forms and streaming are not supported.',
+      'Use Chart for data visuals; it renders as a native Feishu VChart component. Images, nested forms and streaming are not supported.',
       ...extraRules,
     ],
   });

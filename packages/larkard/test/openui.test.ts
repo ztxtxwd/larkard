@@ -245,8 +245,137 @@ editor = Form("Save", [MultiSelect("Tags", $tags, [Option("a", "A")])])`;
     assert.equal((result.output.body.elements[2].elements as any[])[0].text.content.length, 100);
   });
 
+  it('renders Chart as a native Feishu VChart spec', async () => {
+    const source =
+      'root = Root([Header("Issues"), Chart("bar", ["Todo", "Doing", "Done"], [5, 3, 8], "Issues by state", "Issues", "Status", "Count")])';
+    const result = await engine.renderState(source);
+    assert.equal(result.output.body.elements.length, 1);
+    assert.deepEqual(result.output.body.elements[0], {
+      tag: 'chart',
+      chart_spec: {
+        type: 'bar',
+        data: [
+          {
+            id: 'data',
+            values: [
+              { label: 'Todo', value: 5, series: 'Issues' },
+              { label: 'Doing', value: 3, series: 'Issues' },
+              { label: 'Done', value: 8, series: 'Issues' },
+            ],
+          },
+        ],
+        xField: 'label',
+        yField: 'value',
+        seriesField: 'series',
+        legends: { visible: true, orient: 'bottom' },
+        axes: [
+          { orient: 'bottom', type: 'band', title: { visible: true, text: 'Status' } },
+          { orient: 'left', type: 'linear', title: { visible: true, text: 'Count' } },
+        ],
+        title: { visible: true, text: 'Issues by state' },
+      },
+    });
+    assert.deepEqual(checkCard(result.output).errors, []);
+  });
+
+  it('maps pie, line and area charts with their own VChart fields', async () => {
+    const pie = await engine.renderState(
+      'root = Root([Chart("pie", ["A", "B", "C"], [1, 2, 0], "Share", "Series")])',
+    );
+    assert.deepEqual((pie.output.body.elements[0] as any).chart_spec, {
+      type: 'pie',
+      data: [
+        {
+          id: 'data',
+          values: [
+            { label: 'A', value: 1 },
+            { label: 'B', value: 2 },
+          ],
+        },
+      ],
+      categoryField: 'label',
+      valueField: 'value',
+      title: { visible: true, text: 'Share' },
+    });
+    const line = await engine.renderState(
+      'root = Root([Chart("line", ["Mon", "Tue"], [1, 2])])',
+    );
+    assert.deepEqual((line.output.body.elements[0] as any).chart_spec, {
+      type: 'line',
+      data: [
+        {
+          id: 'data',
+          values: [
+            { label: 'Mon', value: 1 },
+            { label: 'Tue', value: 2 },
+          ],
+        },
+      ],
+      xField: 'label',
+      yField: 'value',
+    });
+    const area = await engine.renderState(
+      'root = Root([Chart("area", ["A"], [3], "Trend", undefined, "Time", "Value")])',
+    );
+    assert.deepEqual((area.output.body.elements[0] as any).chart_spec, {
+      type: 'area',
+      data: [{ id: 'data', values: [{ label: 'A', value: 3 }] }],
+      xField: 'label',
+      yField: 'value',
+      axes: [
+        { orient: 'bottom', type: 'band', title: { visible: true, text: 'Time' } },
+        { orient: 'left', type: 'linear', title: { visible: true, text: 'Value' } },
+      ],
+      title: { visible: true, text: 'Trend' },
+    });
+  });
+
+  it('handles chart edge cases without producing invalid elements', async () => {
+    const short = await engine.renderState(
+      'root = Root([Chart("bar", ["A"], [1, 2]), Chart("radar", ["B"], [3]), Chart("bar", ["C"], [])])',
+    );
+    const elements = short.output.body.elements as any[];
+    assert.equal(elements.length, 2);
+    assert.equal(elements[0].chart_spec.data[0].values.length, 1);
+    assert.equal(elements[1].chart_spec.type, 'bar');
+
+    const empty = await engine.renderState('root = Root([Chart("bar", ["C"], [])])');
+    assert.deepEqual(empty.output.body.elements, [
+      { tag: 'markdown', content: 'OpenUI message' },
+    ]);
+  });
+
+  it('allows Chart inside Columns and re-renders it after a state change', async () => {
+    const columns = await engine.renderState(
+      'root = Root([Columns([Column([Chart("bar", ["A"], [1])])])])',
+    );
+    assert.equal((columns.output.body.elements[0] as any).columns[0].elements[0].tag, 'chart');
+    assert.deepEqual(checkCard(columns.output).errors, []);
+
+    const source = `root = Root([Chart("bar", ["Count"], [$count]), inc])
+$count = 1
+inc = Button("Increment", Action([@Set($count, $count + 1)]))`;
+    const initial = await engine.renderState(source);
+    assert.equal(
+      (initial.output.body.elements[0] as any).chart_spec.data[0].values[0].value,
+      1,
+    );
+    const next = await engine.applyInteraction(
+      source,
+      initial.state,
+      decodeInteraction(event('inc')),
+    );
+    assert.equal(
+      (next.output.body.elements[0] as any).chart_spec.data[0].values[0].value,
+      2,
+    );
+  });
+
   it('enables tools in the prompt only when provided', () => {
-    assert.ok(buildSystemPrompt().includes('Form'));
+    const prompt = buildSystemPrompt();
+    assert.ok(prompt.includes('Form'));
+    assert.ok(prompt.includes('Chart'));
+    assert.ok(!prompt.includes('Images, charts'));
     assert.ok(buildSystemPrompt(undefined, ['Use concise labels.']).includes('Use concise labels.'));
   });
 
